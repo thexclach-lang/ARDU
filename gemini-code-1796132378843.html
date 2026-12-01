@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Graphique Arduino à Distance & Export CSV</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin-top: 30px; background-color: #f4f4f9; }
+        button { padding: 10px 20px; font-size: 16px; margin: 5px; cursor: pointer; border-radius: 5px; border: none; background-color: #007bff; color: white; }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #cccccc; cursor: not-allowed; }
+        #csvBtn { background-color: #28a745; }
+        #csvBtn:hover { background-color: #218838; }
+        #chart-container { width: 80%; max-width: 800px; margin: 20px auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+
+    <h1>Capteur Arduino à Distance & Export CSV</h1>
+
+    <div>
+        <button id="ledBtn" disabled>Allumer / Éteindre la LED</button>
+        <button id="csvBtn" disabled>Télécharger en CSV</button>
+    </div>
+
+    <p id="status">Statut : Connexion au flux distant...</p>
+
+    <div id="chart-container">
+        <canvas id="sensorChart"></canvas>
+    </div>
+
+    <script>
+        const BROKER_WSS = "wss://broker.hivemq.com:8884/mqtt";
+        const TOPIC_DATA = "arduino-demo-9842/valeur";
+        const TOPIC_LED = "arduino-demo-9842/led";
+
+        let ledState = false;
+        let recordedData = [];
+        let timeCounter = 0;
+
+        const ledBtn = document.getElementById("ledBtn");
+        const csvBtn = document.getElementById("csvBtn");
+        const statusEl = document.getElementById("status");
+
+        const ctx = document.getElementById("sensorChart").getContext("2d");
+        const sensorChart = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [{
+                    label: "Valeur A0",
+                    data: [],
+                    borderColor: "blue",
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { min: 0, max: 1023 } }
+            }
+        });
+
+        const client = mqtt.connect(BROKER_WSS);
+
+        client.on("connect", () => {
+            statusEl.textContent = "Statut : Connecté au flux distant (en attente de données)";
+            ledBtn.disabled = false;
+            client.subscribe(TOPIC_DATA);
+        });
+
+        client.on("message", (topic, message) => {
+            if (topic === TOPIC_DATA) {
+                const val = parseInt(message.toString().trim(), 10);
+                if (!isNaN(val)) {
+                    statusEl.textContent = "Statut : Réception des données en direct";
+                    csvBtn.disabled = false;
+
+                    const timestamp = new Date().toLocaleTimeString();
+                    recordedData.push({ time: timestamp, value: val });
+                    updateChart(timeCounter++, val);
+                }
+            }
+        });
+
+        client.on("error", (err) => {
+            console.error("Erreur MQTT :", err);
+            statusEl.textContent = "Statut : Erreur de connexion distante";
+        });
+
+        function updateChart(time, val) {
+            if (sensorChart.data.labels.length > 50) {
+                sensorChart.data.labels.shift();
+                sensorChart.data.datasets[0].data.shift();
+            }
+            sensorChart.data.labels.push(time);
+            sensorChart.data.datasets[0].data.push(val);
+            sensorChart.update("none");
+        }
+
+        ledBtn.addEventListener("click", () => {
+            ledState = !ledState;
+            client.publish(TOPIC_LED, ledState ? "1" : "0");
+            ledBtn.textContent = ledState ? "Éteindre la LED" : "Allumer la LED";
+            ledBtn.style.backgroundColor = ledState ? "#28a745" : "#007bff";
+        });
+
+        csvBtn.addEventListener("click", () => {
+            if (recordedData.length === 0) {
+                alert("Aucune donnée à exporter pour le moment.");
+                return;
+            }
+            let csvContent = "data:text/csv;charset=utf-8,Horodatage,Valeur_A0\n";
+            recordedData.forEach(row => {
+                csvContent += `${row.time},${row.value}\n`;
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "mesures_arduino.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+    </script>
+
+</body>
+</html>

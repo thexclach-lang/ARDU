@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Graphique Arduino à Distance & Export CSV</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Capteur Arduino à Distance & Export CSV</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
@@ -12,7 +13,7 @@
         button:disabled { background-color: #cccccc; cursor: not-allowed; }
         #csvBtn { background-color: #28a745; }
         #csvBtn:hover { background-color: #218838; }
-        #chart-container { width: 80%; max-width: 800px; margin: 20px auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); }
+        #chart-container { width: 90%; max-width: 800px; margin: 20px auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); }
     </style>
 </head>
 <body>
@@ -37,7 +38,6 @@
 
         let ledState = false;
         let recordedData = [];
-        let timeCounter = 0;
 
         const ledBtn = document.getElementById("ledBtn");
         const csvBtn = document.getElementById("csvBtn");
@@ -80,7 +80,7 @@
 
                     const timestamp = new Date().toLocaleTimeString();
                     recordedData.push({ time: timestamp, value: val });
-                    updateChart(timeCounter++, val);
+                    updateChart(timestamp, val);
                 }
             }
         });
@@ -90,12 +90,12 @@
             statusEl.textContent = "Statut : Erreur de connexion distante";
         });
 
-        function updateChart(time, val) {
-            if (sensorChart.data.labels.length > 50) {
+        function updateChart(label, val) {
+            if (sensorChart.data.labels.length >= 50) {
                 sensorChart.data.labels.shift();
                 sensorChart.data.datasets[0].data.shift();
             }
-            sensorChart.data.labels.push(time);
+            sensorChart.data.labels.push(label);
             sensorChart.data.datasets[0].data.push(val);
             sensorChart.update("none");
         }
@@ -104,7 +104,7 @@
             ledState = !ledState;
             client.publish(TOPIC_LED, ledState ? "1" : "0");
             ledBtn.textContent = ledState ? "Éteindre la LED" : "Allumer la LED";
-            ledBtn.style.backgroundColor = ledState ? "#28a745" : "#007bff";
+            ledBtn.style.backgroundColor = ledState ? "#dc3545" : "#007bff";
         });
 
         csvBtn.addEventListener("click", () => {
@@ -112,17 +112,19 @@
                 alert("Aucune donnée à exporter pour le moment.");
                 return;
             }
-            let csvContent = "data:text/csv;charset=utf-8,Horodatage,Valeur_A0\n";
+            const lines = ["Horodatage,Valeur_A0"];
             recordedData.forEach(row => {
-                csvContent += `${row.time},${row.value}\n`;
+                lines.push(`${row.time},${row.value}`);
             });
-            const encodedUri = encodeURI(csvContent);
+            const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", "mesures_arduino.csv");
+            link.href = url;
+            link.download = "mesures_arduino.csv";
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(url);
         });
     </script>
 

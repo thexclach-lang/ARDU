@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Capteur Arduino à Distance & Export CSV</title>
+    <title>gemini-code-1796132378843 — Capteur Arduino & Export CSV</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
@@ -71,6 +71,14 @@
             client.subscribe(TOPIC_DATA);
         });
 
+        client.on("reconnect", () => {
+            statusEl.textContent = "Statut : Reconnexion au flux distant...";
+        });
+
+        client.on("offline", () => {
+            statusEl.textContent = "Statut : Hors ligne";
+        });
+
         client.on("message", (topic, message) => {
             if (topic === TOPIC_DATA) {
                 const val = parseInt(message.toString().trim(), 10);
@@ -120,7 +128,7 @@
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = "mesures_arduino.csv";
+            link.download = "gemini-code-1796132378843.csv";
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
